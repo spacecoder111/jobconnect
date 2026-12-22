@@ -68,7 +68,7 @@ export const LoginPage: React.FC = () => {
         {googleEnabled && (
           <>
             <a
-              href="/oauth2/authorization/google"
+              href={`${import.meta.env.VITE_API_BASE_URL || ''}/oauth2/authorization/google`}
               className="btn-secondary mb-4 w-full"
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24">
