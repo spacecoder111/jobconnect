@@ -32,7 +32,8 @@ export const RazorpayCheckoutButton: React.FC<Props> = ({ planCode, label, class
     try {
       const sdkLoaded = await loadRazorpayScript();
       if (!sdkLoaded || !window.Razorpay) {
-        error('Could not load Razorpay Checkout SDK. Check your internet connection.');
+        setProcessing(false);
+        error('Could not load Razorpay Checkout SDK. Check your internet connection or disable ad-blocker.');
         return;
       }
 
