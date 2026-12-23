@@ -11,11 +11,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
@@ -58,6 +60,11 @@ public class ExternalJobSyncService {
         this.objectMapper = objectMapper;
         this.restClient = RestClient.builder()
                 .defaultHeader("User-Agent", "JobConnect/1.0 (+https://jobconnect-jade.vercel.app)")
+                .defaultHeader("Accept-Charset", "UTF-8")
+                .messageConverters(converters -> {
+                    converters.removeIf(c -> c instanceof StringHttpMessageConverter);
+                    converters.add(0, new StringHttpMessageConverter(StandardCharsets.UTF_8));
+                })
                 .build();
     }
 
@@ -287,8 +294,8 @@ public class ExternalJobSyncService {
             WorkMode workMode, JobType jobType, Integer minSalary, Integer maxSalary,
             String currency, Instant publishedAt
     ) {
-        String safeTitle = truncate(title, 195);
-        String safeCompany = truncate(companyName, 175);
+        String safeTitle = truncate(stripHtml(title).replaceAll("\\s+", " ").trim(), 195);
+        String safeCompany = truncate(stripHtml(companyName).replaceAll("\\s+", " ").trim(), 175);
         String safeExtId = truncate(externalId, 185);
         String safeDesc = description.isBlank()
                 ? "View complete job description and apply directly on the official employer listing."
@@ -310,7 +317,8 @@ public class ExternalJobSyncService {
         }
         job.setDescription(safeDesc);
         job.setSkillsRequired(skillsCsv.isBlank() ? "Communication,Problem Solving" : truncate(skillsCsv, 950));
-        job.setLocation(truncate(location.isBlank() ? "Remote" : location, 145));
+        String cleanLoc = stripHtml(location).replaceAll("\\s+", " ").trim();
+        job.setLocation(truncate(cleanLoc.isBlank() ? "Remote" : cleanLoc, 145));
         job.setWorkMode(workMode);
         job.setJobType(jobType);
         job.setMinSalary(minSalary);
@@ -330,23 +338,83 @@ public class ExternalJobSyncService {
         return truncate(clean, 235);
     }
 
-    private String stripHtml(String html) {
+    private static final Pattern DECIMAL_ENTITY = Pattern.compile("&#(\\d{1,7});");
+    private static final Pattern HEX_ENTITY = Pattern.compile("&#[xX]([0-9a-fA-F]{1,6});");
+
+    static String stripHtml(String html) {
         if (html == null || html.isBlank()) return "";
         String text = html
+                // Decode entities once BEFORE stripping tags in case tags themselves were escaped (&lt;p&gt;)
+                .replace("&lt;", "<")
+                .replace("&gt;", ">");
+        text = text
+                .replaceAll("(?i)<script[^>]*>[\\s\\S]*?</script>", " ")
+                .replaceAll("(?i)<style[^>]*>[\\s\\S]*?</style>", " ")
                 .replaceAll("(?i)<br\\s*/?>", "\n")
-                .replaceAll("(?i)</p>", "\n\n")
+                .replaceAll("(?i)</(p|div|h[1-6]|tr|section|article|blockquote)>", "\n\n")
                 .replaceAll("(?i)</li>", "\n")
                 .replaceAll("(?i)<li[^>]*>", "• ")
-                .replaceAll("<[^>]+>", " ")
-                .replace("&amp;", "&")
+                .replaceAll("<[^>]+>", " ");
+
+        // Decode named, decimal, and hex HTML entities (2 passes handles double-encoding like &amp;mdash;)
+        text = decodeHtmlEntities(decodeHtmlEntities(text));
+
+        // Normalize spaces & excessive blank lines while preserving readable paragraphs
+        text = text.replace('\u00A0', ' ')
+                .replaceAll("[ \\t\\x0B\\f\\r]+", " ")
+                .replaceAll(" *\\n *", "\n")
+                .replaceAll("\\n{3,}", "\n\n");
+        return text.trim();
+    }
+
+    static String decodeHtmlEntities(String input) {
+        if (input == null || !input.contains("&")) return input == null ? "" : input;
+        String s = input
+                .replace("&nbsp;", " ")
+                .replace("&apos;", "'")
+                .replace("&quot;", "\"")
                 .replace("&lt;", "<")
                 .replace("&gt;", ">")
-                .replace("&quot;", "\"")
-                .replace("&#39;", "'")
-                .replace("&nbsp;", " ");
-        text = text.replaceAll("[ \\t\\x0B\\f\\r]+", " ");
-        text = text.replaceAll("\\n\\s*\\n\\s*\\n+", "\n\n");
-        return text.trim();
+                .replace("&ndash;", "–")
+                .replace("&mdash;", "—")
+                .replace("&lsquo;", "‘")
+                .replace("&rsquo;", "’")
+                .replace("&ldquo;", "“")
+                .replace("&rdquo;", "”")
+                .replace("&hellip;", "…")
+                .replace("&bull;", "•")
+                .replace("&middot;", "·")
+                .replace("&copy;", "©")
+                .replace("&reg;", "®")
+                .replace("&trade;", "™")
+                .replace("&euro;", "€")
+                .replace("&pound;", "£")
+                .replace("&amp;", "&");
+
+        Matcher dec = DECIMAL_ENTITY.matcher(s);
+        StringBuilder sbDec = new StringBuilder();
+        while (dec.find()) {
+            try {
+                int codePoint = Integer.parseInt(dec.group(1));
+                dec.appendReplacement(sbDec, Matcher.quoteReplacement(new String(Character.toChars(codePoint))));
+            } catch (Exception ignored) {
+                dec.appendReplacement(sbDec, Matcher.quoteReplacement(dec.group(0)));
+            }
+        }
+        dec.appendTail(sbDec);
+
+        Matcher hex = HEX_ENTITY.matcher(sbDec.toString());
+        StringBuilder sbHex = new StringBuilder();
+        while (hex.find()) {
+            try {
+                int codePoint = Integer.parseInt(hex.group(1), 16);
+                hex.appendReplacement(sbHex, Matcher.quoteReplacement(new String(Character.toChars(codePoint))));
+            } catch (Exception ignored) {
+                hex.appendReplacement(sbHex, Matcher.quoteReplacement(hex.group(0)));
+            }
+        }
+        hex.appendTail(sbHex);
+        return sbHex.toString();
     }
 
     private String extractSkills(String text, List<String> tags) {
@@ -362,8 +430,9 @@ public class ExternalJobSyncService {
         }
         for (String t : tags) {
             if (found.size() >= 12) break;
-            if (t != null && t.trim().length() >= 2 && t.trim().length() <= 30) {
-                found.add(t.trim());
+            String cleanTag = stripHtml(t).replaceAll("\\s+", " ").trim();
+            if (cleanTag.length() >= 2 && cleanTag.length() <= 30) {
+                found.add(cleanTag);
             }
         }
         return String.join(",", found);
