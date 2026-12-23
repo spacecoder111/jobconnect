@@ -89,6 +89,8 @@ app:
   mail:
     from: ${SMTP_FROM:no-reply@jobconnect.app}
     from-name: ${SMTP_FROM_NAME:JobConnect}
+    brevo-api-key: ${BREVO_API_KEY:}
+    resend-api-key: ${RESEND_API_KEY:}
 
   oauth2:
     google:

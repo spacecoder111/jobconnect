@@ -7,12 +7,16 @@ import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 
 @Service
 public class EmailService {
@@ -21,20 +25,28 @@ public class EmailService {
 
     private final JavaMailSender mailSender;
     private final AppProperties props;
+    private final RestClient restClient;
     private final String smtpHost;
+    private final String brevoApiKey;
+    private final String resendApiKey;
 
     public EmailService(
             JavaMailSender mailSender,
             AppProperties props,
-            @Value("${spring.mail.host:}") String smtpHost
+            @Value("${spring.mail.host:}") String smtpHost,
+            @Value("${app.mail.brevo-api-key:}") String brevoApiKey,
+            @Value("${app.mail.resend-api-key:}") String resendApiKey
     ) {
         this.mailSender = mailSender;
         this.props = props;
+        this.restClient = RestClient.builder().build();
         this.smtpHost = smtpHost == null ? "" : smtpHost.trim();
+        this.brevoApiKey = brevoApiKey == null ? "" : brevoApiKey.trim();
+        this.resendApiKey = resendApiKey == null ? "" : resendApiKey.trim();
     }
 
     public boolean isSmtpConfigured() {
-        return !smtpHost.isEmpty();
+        return !brevoApiKey.isEmpty() || !resendApiKey.isEmpty() || !smtpHost.isEmpty();
     }
 
     @Async
@@ -150,11 +162,66 @@ public class EmailService {
     }
 
     private void send(String to, String subject, String html, String devSummary) {
-        if (!isSmtpConfigured()) {
-            log.info("[DEV EMAIL FALLBACK] SMTP_HOST is blank — skipping SMTP send.\n  To: {}\n  Subject: {}\n  Summary: {}",
-                    to, subject, devSummary);
+        if (!brevoApiKey.isEmpty()) {
+            sendViaBrevo(to, subject, html);
             return;
         }
+        if (!resendApiKey.isEmpty()) {
+            sendViaResend(to, subject, html);
+            return;
+        }
+        if (!smtpHost.isEmpty()) {
+            sendViaSmtp(to, subject, html);
+            return;
+        }
+        log.info("[DEV EMAIL FALLBACK] No email provider configured — skipping send.\n  To: {}\n  Subject: {}\n  Summary: {}",
+                to, subject, devSummary);
+    }
+
+    private void sendViaBrevo(String to, String subject, String html) {
+        try {
+            Map<String, Object> payload = Map.of(
+                    "sender", Map.of("name", props.mail().fromName(), "email", props.mail().from()),
+                    "to", List.of(Map.of("email", to)),
+                    "subject", subject,
+                    "htmlContent", html
+            );
+            restClient.post()
+                    .uri("https://api.brevo.com/v3/smtp/email")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("api-key", brevoApiKey)
+                    .body(payload)
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("Email sent via Brevo HTTPS API to {} | Subject: {}", to, subject);
+        } catch (Exception e) {
+            log.error("Failed to send email via Brevo API to {}: {}", to, e.getMessage());
+        }
+    }
+
+    private void sendViaResend(String to, String subject, String html) {
+        try {
+            String fromHeader = props.mail().fromName() + " <" + props.mail().from() + ">";
+            Map<String, Object> payload = Map.of(
+                    "from", fromHeader,
+                    "to", List.of(to),
+                    "subject", subject,
+                    "html", html
+            );
+            restClient.post()
+                    .uri("https://api.resend.com/emails")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("Authorization", "Bearer " + resendApiKey)
+                    .body(payload)
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("Email sent via Resend HTTPS API to {} | Subject: {}", to, subject);
+        } catch (Exception e) {
+            log.error("Failed to send email via Resend API to {}: {}", to, e.getMessage());
+        }
+    }
+
+    private void sendViaSmtp(String to, String subject, String html) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED, StandardCharsets.UTF_8.name());
@@ -163,9 +230,9 @@ public class EmailService {
             helper.setSubject(subject);
             helper.setText(html, true);
             mailSender.send(message);
-            log.info("Email sent to {} | Subject: {}", to, subject);
+            log.info("Email sent via SMTP to {} | Subject: {}", to, subject);
         } catch (Exception e) {
-            log.error("Failed to send email to {}: {}", to, e.getMessage());
+            log.error("Failed to send email via SMTP to {}: {}", to, e.getMessage());
         }
     }
 
