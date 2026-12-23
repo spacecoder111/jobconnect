@@ -1,6 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '';
+export const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
 // Keep short-lived access token in memory only (never localStorage) for stronger XSS resilience
 let accessTokenMemory: string | null = null;
