@@ -132,53 +132,57 @@ public class ExternalJobSyncService {
     }
 
     private int[] syncRemotive() {
+        List<Job> batch = new ArrayList<>();
         int added = 0, updated = 0;
-        String[] categories = {"software-dev", "data", "devops", "product"};
-        for (String cat : categories) {
-            try {
-                String raw = restClient.get()
-                        .uri("https://remotive.com/api/remote-jobs?category=" + cat + "&limit=15")
-                        .retrieve()
-                        .body(String.class);
-                if (raw == null || raw.isBlank()) continue;
-                JsonNode jobs = objectMapper.readTree(raw).path("jobs");
-                for (JsonNode n : jobs) {
-                    String extId = n.path("id").asText("");
-                    String title = n.path("title").asText("").trim();
-                    String url = n.path("url").asText("").trim();
-                    if (extId.isBlank() || title.isBlank() || url.isBlank()) continue;
+        try {
+            // Pull across ALL categories (software, data, design, marketing, sales, support, HR, internships, etc.)
+            String raw = restClient.get()
+                    .uri("https://remotive.com/api/remote-jobs?limit=50")
+                    .retrieve()
+                    .body(String.class);
+            if (raw == null || raw.isBlank()) return null;
+            JsonNode jobs = objectMapper.readTree(raw).path("jobs");
+            Set<String> seen = new HashSet<>();
+            for (JsonNode n : jobs) {
+                String extId = n.path("id").asText("");
+                String title = n.path("title").asText("").trim();
+                String url = n.path("url").asText("").trim();
+                if (extId.isBlank() || title.isBlank() || url.isBlank() || !seen.add(extId)) continue;
 
-                    String company = n.path("company_name").asText("Remote Employer").trim();
-                    String logo = n.path("company_logo").asText(null);
-                    String location = n.path("candidate_required_location").asText("Remote (Worldwide)").trim();
-                    if (location.length() > 140) location = location.substring(0, 140);
-                    String desc = stripHtml(n.path("description").asText(""));
-                    String typeStr = n.path("job_type").asText("");
-                    Instant pubAt = parseInstant(n.path("publication_date").asText(""));
-                    List<String> tags = new ArrayList<>();
-                    n.path("tags").forEach(t -> tags.add(t.asText()));
-                    String skills = extractSkills(title + " " + desc, tags);
+                String company = n.path("company_name").asText("Remote Employer").trim();
+                String logo = n.path("company_logo").asText(null);
+                String location = n.path("candidate_required_location").asText("Remote (Worldwide)").trim();
+                if (location.isBlank()) location = "Remote (Worldwide)";
+                if (location.length() > 140) location = location.substring(0, 140);
+                String desc = stripHtml(n.path("description").asText(""));
+                String typeStr = n.path("job_type").asText("");
+                Instant pubAt = parseInstant(n.path("publication_date").asText(""));
+                List<String> tags = new ArrayList<>();
+                n.path("tags").forEach(t -> tags.add(t.asText()));
+                String skills = extractSkills(title + " " + desc, tags);
 
-                    boolean isNew = upsertExternalJob(
-                            "REMOTIVE", extId, title, company, logo, url,
-                            desc, skills, location, WorkMode.REMOTE, mapJobType(typeStr),
-                            null, null, "USD", pubAt
-                    );
-                    if (isNew) added++; else updated++;
-                }
-            } catch (Exception e) {
-                log.warn("Remotive sync ({}) failed: {}", cat, e.getMessage());
-                if (cat.equals("software-dev")) return null;
+                Job prepared = buildExternalJob(
+                        "REMOTIVE", extId, title, company, logo, url,
+                        desc, skills, location, WorkMode.REMOTE, mapJobType(typeStr),
+                        null, null, "USD", pubAt
+                );
+                if (prepared.getId() == null) added++; else updated++;
+                batch.add(prepared);
             }
+            saveBatch(batch);
+            return new int[]{added, updated};
+        } catch (Exception e) {
+            log.warn("Remotive sync failed: {}", e.getMessage());
+            return null;
         }
-        return new int[]{added, updated};
     }
 
     private int[] syncJobicy() {
+        List<Job> batch = new ArrayList<>();
         int added = 0, updated = 0;
         try {
             String raw = restClient.get()
-                    .uri("https://jobicy.com/api/v2/remote-jobs?count=25")
+                    .uri("https://jobicy.com/api/v2/remote-jobs?count=50")
                     .retrieve()
                     .body(String.class);
             if (raw == null || raw.isBlank()) return null;
@@ -206,13 +210,15 @@ public class ExternalJobSyncService {
                 Instant pubAt = parseInstant(n.path("pubDate").asText(""));
                 String skills = extractSkills(title + " " + desc, List.of());
 
-                boolean isNew = upsertExternalJob(
+                Job prepared = buildExternalJob(
                         "JOBICY", extId, title, company, logo, url,
                         desc, skills, location, WorkMode.REMOTE, mapJobType(typeStr),
                         minSal, maxSal, currency, pubAt
                 );
-                if (isNew) added++; else updated++;
+                if (prepared.getId() == null) added++; else updated++;
+                batch.add(prepared);
             }
+            saveBatch(batch);
             return new int[]{added, updated};
         } catch (Exception e) {
             log.warn("Jobicy sync failed: {}", e.getMessage());
@@ -221,6 +227,7 @@ public class ExternalJobSyncService {
     }
 
     private int[] syncArbeitnow() {
+        List<Job> batch = new ArrayList<>();
         int added = 0, updated = 0;
         try {
             String raw = restClient.get()
@@ -229,13 +236,14 @@ public class ExternalJobSyncService {
                     .body(String.class);
             if (raw == null || raw.isBlank()) return null;
             JsonNode data = objectMapper.readTree(raw).path("data");
-            int limit = Math.min(30, data.size());
+            Set<String> seen = new HashSet<>();
+            int limit = Math.min(60, data.size());
             for (int i = 0; i < limit; i++) {
                 JsonNode n = data.get(i);
                 String extId = n.path("slug").asText("").trim();
                 String title = n.path("title").asText("").trim();
                 String url = n.path("url").asText("").trim();
-                if (extId.isBlank() || title.isBlank() || url.isBlank()) continue;
+                if (extId.isBlank() || title.isBlank() || url.isBlank() || !seen.add(extId)) continue;
 
                 String company = n.path("company_name").asText("Global Employer").trim();
                 String location = n.path("location").asText("Global").trim();
@@ -250,13 +258,15 @@ public class ExternalJobSyncService {
                 n.path("tags").forEach(t -> tags.add(t.asText()));
                 String skills = extractSkills(title + " " + desc, tags);
 
-                boolean isNew = upsertExternalJob(
+                Job prepared = buildExternalJob(
                         "ARBEITNOW", extId, title, company, null, url,
                         desc, skills, location, remote ? WorkMode.REMOTE : WorkMode.ONSITE, mapJobType(typeStr),
                         null, null, "EUR", pubAt
                 );
-                if (isNew) added++; else updated++;
+                if (prepared.getId() == null) added++; else updated++;
+                batch.add(prepared);
             }
+            saveBatch(batch);
             return new int[]{added, updated};
         } catch (Exception e) {
             log.warn("Arbeitnow sync failed: {}", e.getMessage());
@@ -265,7 +275,13 @@ public class ExternalJobSyncService {
     }
 
     @Transactional
-    protected boolean upsertExternalJob(
+    protected void saveBatch(List<Job> batch) {
+        if (!batch.isEmpty()) {
+            jobRepository.saveAll(batch);
+        }
+    }
+
+    private Job buildExternalJob(
             String source, String externalId, String title, String companyName, String companyLogo,
             String externalUrl, String description, String skillsCsv, String location,
             WorkMode workMode, JobType jobType, Integer minSalary, Integer maxSalary,
@@ -304,8 +320,7 @@ public class ExternalJobSyncService {
         job.setStatus(JobStatus.ACTIVE);
         job.setPublishedAt(publishedAt == null ? Instant.now() : publishedAt);
 
-        jobRepository.save(job);
-        return isNew;
+        return job;
     }
 
     private String buildSlug(String source, String extId) {
