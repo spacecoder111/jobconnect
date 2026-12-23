@@ -3,14 +3,13 @@ package com.jobconnect.security;
 import com.jobconnect.config.AppProperties;
 import com.jobconnect.entity.Enums.AuthProvider;
 import com.jobconnect.entity.Enums.Role;
-import com.jobconnect.entity.RefreshToken;
+import com.jobconnect.entity.Enums.TokenType;
 import com.jobconnect.entity.User;
-import com.jobconnect.repository.RefreshTokenRepository;
+import com.jobconnect.entity.VerificationToken;
 import com.jobconnect.repository.UserRepository;
+import com.jobconnect.repository.VerificationTokenRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
@@ -25,19 +24,21 @@ import java.time.LocalDate;
 @Component
 public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
 
+    private static final int EXCHANGE_CODE_EXP_MINUTES = 2;
+
     private final UserRepository userRepository;
-    private final RefreshTokenRepository refreshTokenRepository;
+    private final VerificationTokenRepository verificationTokenRepository;
     private final JwtService jwtService;
     private final AppProperties props;
 
     public OAuth2SuccessHandler(
             UserRepository userRepository,
-            RefreshTokenRepository refreshTokenRepository,
+            VerificationTokenRepository verificationTokenRepository,
             JwtService jwtService,
             AppProperties props
     ) {
         this.userRepository = userRepository;
-        this.refreshTokenRepository = refreshTokenRepository;
+        this.verificationTokenRepository = verificationTokenRepository;
         this.jwtService = jwtService;
         this.props = props;
     }
@@ -80,30 +81,18 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
         }
         userRepository.save(user);
 
-        String rawRefresh = jwtService.generateOpaqueToken();
-        RefreshToken rt = new RefreshToken();
-        rt.setUser(user);
-        rt.setToken(jwtService.hashToken(rawRefresh));
-        rt.setExpiresAt(Instant.now().plusMillis(jwtService.getRefreshTokenExpirationMs()));
-        rt.setUserAgent(truncate(request.getHeader("User-Agent"), 255));
-        rt.setIpAddress(RateLimitFilter.extractClientIp(request));
-        refreshTokenRepository.save(rt);
+        // Issue a short-lived, single-use exchange code (no JWT or cookie domain mismatch).
+        // Frontend exchanges this code via same-origin /api/auth/oauth/exchange to receive
+        // a first-party HttpOnly refresh cookie + in-memory JWT access token.
+        verificationTokenRepository.invalidateActiveTokens(user, TokenType.OAUTH_EXCHANGE);
+        String rawCode = jwtService.generateOpaqueToken();
+        VerificationToken vt = new VerificationToken();
+        vt.setUser(user);
+        vt.setTokenHash(jwtService.hashToken(rawCode));
+        vt.setType(TokenType.OAUTH_EXCHANGE);
+        vt.setExpiresAt(Instant.now().plus(Duration.ofMinutes(EXCHANGE_CODE_EXP_MINUTES)));
+        verificationTokenRepository.save(vt);
 
-        ResponseCookie cookie = ResponseCookie.from("jc_refresh_token", rawRefresh)
-                .httpOnly(true)
-                .secure(props.cookieSecure())
-                .sameSite(props.cookieSameSite())
-                .path("/api/auth")
-                .maxAge(Duration.ofMillis(jwtService.getRefreshTokenExpirationMs()))
-                .build();
-        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
-
-        // Redirect without leaking tokens in the URL; frontend calls /api/auth/refresh
-        response.sendRedirect(props.frontendUrl() + "/oauth/callback?status=success");
-    }
-
-    private String truncate(String s, int max) {
-        if (s == null) return null;
-        return s.length() > max ? s.substring(0, max) : s;
+        response.sendRedirect(props.frontendUrl() + "/oauth/callback?code=" + rawCode);
     }
 }

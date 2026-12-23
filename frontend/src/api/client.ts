@@ -1,6 +1,14 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
-export const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+const RAW_ENV_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+
+// Direct backend origin for Google OAuth2 redirect (matches Google Cloud redirect URI)
+export const OAUTH_BASE = RAW_ENV_BASE;
+
+// On Vercel, proxy /api/* same-origin via vercel.json rewrites so HttpOnly refresh cookies
+// are 100% first-party (fixes iPhone Safari, Chrome Incognito, Brave & Firefox cookie blocking).
+const isVercelHost = typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app');
+export const API_BASE = isVercelHost ? '' : RAW_ENV_BASE;
 
 // Keep short-lived access token in memory only (never localStorage) for stronger XSS resilience
 let accessTokenMemory: string | null = null;

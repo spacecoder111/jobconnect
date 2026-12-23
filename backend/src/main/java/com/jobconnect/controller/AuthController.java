@@ -51,6 +51,15 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.ok("Signed in successfully", authService.login(req, request, response)));
     }
 
+    @PostMapping("/oauth/exchange")
+    public ResponseEntity<ApiResponse<AuthResponse>> exchangeOAuthCode(
+            @Valid @RequestBody OAuthExchangeRequest req,
+            HttpServletRequest request,
+            HttpServletResponse response
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok("Signed in with Google", authService.exchangeOAuthCode(req.code(), request, response)));
+    }
+
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<AuthResponse>> refresh(HttpServletRequest request, HttpServletResponse response) {
         return ResponseEntity.ok(ApiResponse.ok("Token refreshed", authService.refresh(request, response)));

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { authApi, userApi } from '../api/services';
 import { registerAuthClearHandler, setAccessToken } from '../api/client';
 import type { AuthResponse, User } from '../types';
@@ -16,8 +16,11 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const sessionEpoch = useRef(0);
+  const bootStarted = useRef(false);
 
   const setSession = useCallback((auth: AuthResponse) => {
+    sessionEpoch.current += 1;
     setAccessToken(auth.accessToken);
     setUser(auth.user);
   }, []);
@@ -33,6 +36,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const logout = useCallback(async () => {
+    sessionEpoch.current += 1;
     try {
       await authApi.logout();
     } catch {
@@ -45,31 +49,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     registerAuthClearHandler(() => {
+      sessionEpoch.current += 1;
       setUser(null);
     });
 
-    // Silently restore session from HttpOnly refresh cookie on app boot
-    let mounted = true;
+    // Guard against React StrictMode double-firing refresh token rotation
+    if (bootStarted.current) return;
+    bootStarted.current = true;
+
+    // Skip boot refresh on OAuth callback route so it never races with single-use code exchange
+    if (window.location.pathname === '/oauth/callback') {
+      setLoading(false);
+      return;
+    }
+
+    const startEpoch = sessionEpoch.current;
     (async () => {
       try {
         const resp = await authApi.refresh();
-        if (mounted) {
+        if (sessionEpoch.current === startEpoch) {
           setAccessToken(resp.data.data.accessToken);
           setUser(resp.data.data.user);
         }
       } catch {
-        if (mounted) {
+        if (sessionEpoch.current === startEpoch) {
           setAccessToken(null);
           setUser(null);
         }
       } finally {
-        if (mounted) setLoading(false);
+        setLoading(false);
       }
     })();
-
-    return () => {
-      mounted = false;
-    };
   }, []);
 
   return (

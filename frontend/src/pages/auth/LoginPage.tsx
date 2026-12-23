@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Loader2, Mail, Lock, ArrowRight } from 'lucide-react';
 import { authApi } from '../../api/services';
-import { API_BASE } from '../../api/client';
+import { OAUTH_BASE } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { extractErrorMessage } from '../../utils/format';
@@ -69,7 +69,7 @@ export const LoginPage: React.FC = () => {
         {googleEnabled && (
           <>
             <a
-              href={`${API_BASE}/oauth2/authorization/google`}
+              href={`${OAUTH_BASE}/oauth2/authorization/google`}
               className="btn-secondary mb-4 w-full"
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24">

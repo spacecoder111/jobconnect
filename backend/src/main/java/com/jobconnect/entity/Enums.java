@@ -43,7 +43,8 @@ public final class Enums {
 
     public enum TokenType {
         EMAIL_OTP,
-        PASSWORD_RESET
+        PASSWORD_RESET,
+        OAUTH_EXCHANGE
     }
 
     public enum WorkMode {

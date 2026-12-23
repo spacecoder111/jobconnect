@@ -187,6 +187,32 @@ public class AuthService {
     }
 
     @Transactional
+    public AuthResponse exchangeOAuthCode(String rawCode, HttpServletRequest request, HttpServletResponse response) {
+        if (rawCode == null || rawCode.isBlank()) {
+            throw ApiException.unauthorized("Missing OAuth exchange code");
+        }
+        String hash = jwtService.hashToken(rawCode.trim());
+        VerificationToken vt = verificationTokenRepository
+                .findByTokenHashAndTypeAndUsedFalse(hash, TokenType.OAUTH_EXCHANGE)
+                .orElseThrow(() -> ApiException.unauthorized("Invalid or already-used OAuth login code"));
+
+        if (vt.getExpiresAt().isBefore(Instant.now())) {
+            vt.setUsed(true);
+            verificationTokenRepository.save(vt);
+            throw ApiException.unauthorized("OAuth login code expired. Please sign in again.");
+        }
+
+        vt.setUsed(true);
+        verificationTokenRepository.save(vt);
+
+        User user = vt.getUser();
+        if (!user.isEnabled()) {
+            throw ApiException.forbidden("Your account has been suspended. Please contact support.");
+        }
+        return issueSession(user, request, response);
+    }
+
+    @Transactional
     public AuthResponse refresh(HttpServletRequest request, HttpServletResponse response) {
         String rawCookie = extractRefreshCookie(request);
         if (rawCookie == null || rawCookie.isBlank()) {

@@ -37,6 +37,8 @@ export const authApi = {
   resendOtp: (email: string) => api.post<ApiResponse<void>>('/api/auth/resend-otp', { email }),
   login: (email: string, password: string) =>
     api.post<ApiResponse<AuthResponse>>('/api/auth/login', { email, password }),
+  exchangeOAuthCode: (code: string) =>
+    api.post<ApiResponse<AuthResponse>>('/api/auth/oauth/exchange', { code }),
   refresh: () => api.post<ApiResponse<AuthResponse>>('/api/auth/refresh', {}),
   logout: () => api.post<ApiResponse<void>>('/api/auth/logout', {}),
   forgotPassword: (email: string) => api.post<ApiResponse<void>>('/api/auth/forgot-password', { email }),

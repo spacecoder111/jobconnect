@@ -66,5 +66,9 @@ public final class AuthDtos {
             UserDtos.UserResponse user
     ) {}
 
+    public record OAuthExchangeRequest(
+            @NotBlank String code
+    ) {}
+
     public record OAuthStatusResponse(boolean googleEnabled) {}
 }
