@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, Users, Briefcase, IndianRupee, CheckCircle2, XCircle, Building2 } from 'lucide-react';
+import { ShieldCheck, Users, Briefcase, IndianRupee, CheckCircle2, XCircle, Building2, RefreshCw, Loader2 } from 'lucide-react';
 import { adminApi } from '../../api/services';
 import { useToast } from '../../context/ToastContext';
 import { extractErrorMessage } from '../../utils/format';
@@ -11,6 +11,20 @@ export const AdminDashboardPage: React.FC = () => {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [tab, setTab] = useState<'companies' | 'jobs'>('companies');
+  const [syncing, setSyncing] = useState(false);
+
+  const handleSyncJobs = async () => {
+    setSyncing(true);
+    try {
+      const resp = await adminApi.syncJobs();
+      success(resp.data.message);
+      loadAll();
+    } catch (e) {
+      error(extractErrorMessage(e, 'Failed to sync external jobs'));
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const loadAll = () => {
     Promise.all([adminApi.stats(), adminApi.companies(), adminApi.jobs()])
@@ -48,14 +62,20 @@ export const AdminDashboardPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2.5">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white">
-          <ShieldCheck className="h-5 w-5" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Admin Console</h1>
+            <p className="text-sm text-slate-500">Verify recruiters, moderate jobs, sync live feeds, and monitor revenue.</p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Admin Console</h1>
-          <p className="text-sm text-slate-500">Verify recruiters, moderate jobs, and monitor live revenue.</p>
-        </div>
+        <button onClick={handleSyncJobs} disabled={syncing} className="btn-primary">
+          {syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+          {syncing ? 'Syncing Live Jobs…' : 'Sync Live Jobs Now'}
+        </button>
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

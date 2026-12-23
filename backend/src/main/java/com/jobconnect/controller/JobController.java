@@ -6,6 +6,7 @@ import com.jobconnect.entity.Enums.JobType;
 import com.jobconnect.entity.Enums.WorkMode;
 import com.jobconnect.security.SecurityUtils;
 import com.jobconnect.security.UserPrincipal;
+import com.jobconnect.service.ExternalJobSyncService;
 import com.jobconnect.service.JobService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -13,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,9 +23,11 @@ import java.util.Map;
 public class JobController {
 
     private final JobService jobService;
+    private final ExternalJobSyncService externalJobSyncService;
 
-    public JobController(JobService jobService) {
+    public JobController(JobService jobService, ExternalJobSyncService externalJobSyncService) {
         this.jobService = jobService;
+        this.externalJobSyncService = externalJobSyncService;
     }
 
     @GetMapping
@@ -36,13 +40,22 @@ public class JobController {
             @RequestParam(required = false) Integer maxExperience,
             @RequestParam(required = false) String skill,
             @RequestParam(required = false) Integer postedWithinDays,
+            @RequestParam(required = false) String source,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "12") int size
     ) {
         Long userId = SecurityUtils.getCurrentUserIdOrNull();
         return ResponseEntity.ok(ApiResponse.ok(
-                jobService.searchJobs(keyword, location, workMode, jobType, minSalary, maxExperience, skill, postedWithinDays, page, size, userId)
+                jobService.searchJobs(keyword, location, workMode, jobType, minSalary, maxExperience, skill, postedWithinDays, source, page, size, userId)
         ));
+    }
+
+    @GetMapping("/sync-status")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> syncStatus() {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("lastSyncedAt", externalJobSyncService.getLastSyncedAt());
+        info.put("sources", List.of("REMOTIVE", "JOBICY", "ARBEITNOW", "DIRECT"));
+        return ResponseEntity.ok(ApiResponse.ok(info));
     }
 
     @GetMapping("/saved")

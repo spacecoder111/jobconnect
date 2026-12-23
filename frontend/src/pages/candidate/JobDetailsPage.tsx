@@ -12,6 +12,8 @@ import {
   FileText,
   X,
   Building2,
+  ExternalLink,
+  Wand2,
 } from 'lucide-react';
 import { applicationApi, jobApi, resumeApi } from '../../api/services';
 import { useAuth } from '../../context/AuthContext';
@@ -182,7 +184,21 @@ export const JobDetailsPage: React.FC = () => {
         {/* Sticky Sidebar Action Card */}
         <div className="space-y-4">
           <div className="card space-y-3 p-5 lg:sticky lg:top-20">
-            {job.applied ? (
+            {job.external && job.externalUrl ? (
+              <>
+                <a
+                  href={job.externalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-primary w-full !py-3"
+                >
+                  Apply on Official Site <ExternalLink className="h-4 w-4" />
+                </a>
+                <p className="text-center text-[11px] text-slate-500">
+                  Live listing synced from <strong>{job.source}</strong>
+                </p>
+              </>
+            ) : job.applied ? (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-center text-sm font-bold text-emerald-800">
                 <CheckCircle2 className="mx-auto mb-1 h-5 w-5 text-emerald-600" />
                 Already Applied
@@ -195,6 +211,10 @@ export const JobDetailsPage: React.FC = () => {
 
             <Link to={`/ats-scanner?jobId=${job.id}`} className="btn-secondary w-full">
               <Sparkles className="h-4 w-4 text-brand-600" /> Check My ATS Score
+            </Link>
+
+            <Link to="/cover-letter" className="btn-secondary w-full">
+              <Wand2 className="h-4 w-4 text-indigo-600" /> Write AI Cover Letter
             </Link>
 
             <div className="space-y-2 border-t border-slate-100 pt-3 text-xs text-slate-500">

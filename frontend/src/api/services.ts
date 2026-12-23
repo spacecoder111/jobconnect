@@ -77,6 +77,7 @@ export interface JobSearchParams {
   maxExperience?: number;
   skill?: string;
   postedWithinDays?: number;
+  source?: string;
   page?: number;
   size?: number;
 }
@@ -89,6 +90,7 @@ export const jobApi = {
     });
     return api.get<ApiResponse<PagedResponse<Job>>>('/api/jobs', { params: clean });
   },
+  syncStatus: () => api.get<ApiResponse<{ lastSyncedAt?: string | null; sources: string[] }>>('/api/jobs/sync-status'),
   getById: (id: number) => api.get<ApiResponse<Job>>(`/api/jobs/${id}`),
   saved: () => api.get<ApiResponse<Job[]>>('/api/jobs/saved'),
   toggleSave: (id: number) => api.post<ApiResponse<{ saved: boolean }>>(`/api/jobs/${id}/save`),
@@ -177,6 +179,8 @@ export const adminApi = {
   verifyCompany: (companyId: number, verified: boolean) =>
     api.patch<ApiResponse<Company>>(`/api/admin/companies/${companyId}/verify`, { verified }),
   jobs: () => api.get<ApiResponse<Job[]>>('/api/admin/jobs'),
+  syncJobs: () =>
+    api.post<ApiResponse<{ added: number; updated: number; pruned: number; totalLiveExternal: number; syncedAt: string; sources: string[] }>>('/api/admin/jobs/sync'),
   moderateJob: (jobId: number, status: JobStatus) =>
     api.patch<ApiResponse<Job>>(`/api/admin/jobs/${jobId}/moderate`, { status }),
 };

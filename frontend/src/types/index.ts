@@ -65,7 +65,7 @@ export interface AuthResponse {
 
 export interface Job {
   id: number;
-  companyId: number;
+  companyId?: number | null;
   companyName: string;
   companyIndustry?: string;
   companySize?: string;
@@ -73,6 +73,9 @@ export interface Job {
   companyLocation?: string;
   companyDescription?: string;
   companyVerified: boolean;
+  source: string;
+  externalUrl?: string | null;
+  external: boolean;
   title: string;
   slug: string;
   description: string;

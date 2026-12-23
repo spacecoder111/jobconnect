@@ -25,18 +25,18 @@ export const HomePage: React.FC = () => {
         <div className="relative mx-auto max-w-3xl text-center">
           <div className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-xs font-semibold text-blue-100 backdrop-blur-sm">
             <Zap className="h-3.5 w-3.5 text-amber-300" />
-            Real ATS Scoring • OpenPDF Resumes • Razorpay Pro
+            Live Auto-Synced Jobs • Real ATS Scoring • OpenPDF Resumes
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl sm:leading-[1.1]">
             Get hired faster with an{' '}
             <span className="bg-gradient-to-r from-sky-300 to-indigo-200 bg-clip-text text-transparent">
               ATS-optimized
             </span>{' '}
-            resume &amp; curated tech jobs.
+            resume &amp; live global jobs.
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-blue-100/90 sm:text-base">
-            JobConnect combines verified job listings, deterministic TF-IDF resume scanning, AI bullet rewrites, and
-            recruiter ATS-ranked pipelines in one mobile-first platform.
+            JobConnect automatically syncs real openings from Remotive, Jobicy &amp; Arbeitnow every 6 hours — paired with
+            deterministic TF-IDF resume scanning, AI cover letters, and direct recruiter pipelines.
           </p>
           <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link to="/jobs" className="btn-primary w-full !bg-white !text-slate-900 hover:!bg-blue-50 sm:w-auto sm:!px-6 sm:!py-3">

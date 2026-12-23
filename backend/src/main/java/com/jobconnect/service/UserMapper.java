@@ -81,16 +81,21 @@ public class UserMapper {
 
     public JobResponse toJobResponse(Job j, long appCount, boolean saved, boolean applied) {
         Company c = j.getCompany();
+        String source = j.getSource() == null || j.getSource().isBlank() ? "DIRECT" : j.getSource();
+        boolean isExternal = j.isExternal();
         return new JobResponse(
                 j.getId(),
-                c.getId(),
-                c.getName(),
-                c.getIndustry(),
-                c.getCompanySize(),
-                c.getWebsite(),
-                c.getLocation(),
-                c.getDescription(),
-                c.isVerified(),
+                c == null ? null : c.getId(),
+                c != null ? c.getName() : (j.getExternalCompanyName() != null ? j.getExternalCompanyName() : "Global Employer"),
+                c == null ? null : c.getIndustry(),
+                c == null ? null : c.getCompanySize(),
+                c != null ? c.getWebsite() : j.getExternalUrl(),
+                c != null ? c.getLocation() : j.getLocation(),
+                c == null ? null : c.getDescription(),
+                c != null && c.isVerified(),
+                source,
+                j.getExternalUrl(),
+                isExternal,
                 j.getTitle(),
                 j.getSlug(),
                 j.getDescription(),
@@ -111,19 +116,22 @@ public class UserMapper {
                 appCount,
                 saved,
                 applied,
-                j.getCreatedAt()
+                j.getPublishedAt() != null ? j.getPublishedAt() : j.getCreatedAt()
         );
     }
 
     public ApplicationResponse toApplicationResponse(Application a) {
         Job j = a.getJob();
         User cand = a.getCandidate();
+        String companyName = j.getCompany() != null ? j.getCompany().getName()
+                : (j.getExternalCompanyName() != null ? j.getExternalCompanyName() : "Global Employer");
+        boolean verified = j.getCompany() != null && j.getCompany().isVerified();
         return new ApplicationResponse(
                 a.getId(),
                 j.getId(),
                 j.getTitle(),
-                j.getCompany().getName(),
-                j.getCompany().isVerified(),
+                companyName,
+                verified,
                 j.getLocation(),
                 cand.getId(),
                 cand.getFullName(),

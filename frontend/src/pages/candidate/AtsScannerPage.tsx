@@ -122,6 +122,9 @@ export const AtsScannerPage: React.FC = () => {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Link to="/cover-letter" className="btn-secondary !py-1.5 !px-3 !text-xs">
+            <Wand2 className="h-3.5 w-3.5 text-indigo-600" /> AI Studio
+          </Link>
           <span className={`rounded-full px-3 py-1 text-xs font-bold ${user?.isPro ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-brand-50 text-brand-700 border border-brand-200'}`}>
             {user?.isPro ? 'PRO • Unlimited Scans' : `Free Scans: ${freeLeft}`}
           </span>

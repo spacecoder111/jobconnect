@@ -61,6 +61,9 @@ public class ApplicationService {
         if (job.getStatus() != JobStatus.ACTIVE) {
             throw ApiException.badRequest("This job is no longer accepting applications");
         }
+        if (job.isExternal()) {
+            throw ApiException.badRequest("This is a live external job listing. Please use 'Apply on Official Site' on the job page.");
+        }
         Resume resume = resumeRepository.findByIdAndUserId(req.resumeId(), candidateId)
                 .orElseThrow(() -> ApiException.notFound("Selected resume not found"));
 
@@ -104,7 +107,7 @@ public class ApplicationService {
     public List<ApplicationResponse> getJobApplicants(Long recruiterId, Role role, Long jobId) {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> ApiException.notFound("Job not found"));
-        if (role != Role.ADMIN && !job.getCompany().getRecruiter().getId().equals(recruiterId)) {
+        if (role != Role.ADMIN && (job.getCompany() == null || !job.getCompany().getRecruiter().getId().equals(recruiterId))) {
             throw ApiException.forbidden("You can only view applicants for your own jobs");
         }
         return applicationRepository.findByJobIdRankedByAts(jobId).stream()

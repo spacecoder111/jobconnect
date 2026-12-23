@@ -57,6 +57,7 @@ public class JobService {
             Integer maxExperience,
             String skill,
             Integer postedWithinDays,
+            String source,
             int page,
             int size,
             Long currentUserId
@@ -65,9 +66,9 @@ public class JobService {
         int safeSize = Math.min(50, Math.max(1, size));
 
         Specification<Job> spec = JobSpecification.withFilters(
-                keyword, location, workMode, jobType, minSalary, maxExperience, skill, postedWithinDays
+                keyword, location, workMode, jobType, minSalary, maxExperience, skill, postedWithinDays, source
         );
-        Page<Job> result = jobRepository.findAll(spec, PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+        Page<Job> result = jobRepository.findAll(spec, PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "publishedAt", "createdAt")));
 
         Set<Long> savedIds = currentUserId != null
                 ? savedJobRepository.findSavedJobIdsByUserId(currentUserId)
@@ -110,6 +111,8 @@ public class JobService {
         job.setCompany(company);
         applyJobRequest(job, req);
         job.setSlug(generateSlug(req.title()));
+        job.setSource("DIRECT");
+        job.setPublishedAt(java.time.Instant.now());
         job.setStatus(req.status() == null ? JobStatus.ACTIVE : req.status());
         job = jobRepository.save(job);
         return userMapper.toJobResponse(job, 0, false, false);
@@ -119,7 +122,7 @@ public class JobService {
     public JobResponse updateJob(Long userId, Role role, Long jobId, JobRequest req) {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> ApiException.notFound("Job not found"));
-        if (role != Role.ADMIN && !job.getCompany().getRecruiter().getId().equals(userId)) {
+        if (role != Role.ADMIN && (job.getCompany() == null || !job.getCompany().getRecruiter().getId().equals(userId))) {
             throw ApiException.forbidden("You can only edit jobs posted by your company");
         }
         applyJobRequest(job, req);
@@ -134,7 +137,7 @@ public class JobService {
     public void deleteJob(Long userId, Role role, Long jobId) {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> ApiException.notFound("Job not found"));
-        if (role != Role.ADMIN && !job.getCompany().getRecruiter().getId().equals(userId)) {
+        if (role != Role.ADMIN && (job.getCompany() == null || !job.getCompany().getRecruiter().getId().equals(userId))) {
             throw ApiException.forbidden("You can only delete jobs posted by your company");
         }
         jobRepository.delete(job);

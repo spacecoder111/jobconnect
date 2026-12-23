@@ -20,9 +20,27 @@ public class Job {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "company_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "company_id")
     private Company company;
+
+    @Column(nullable = false, length = 30)
+    private String source = "DIRECT";
+
+    @Column(name = "external_id", length = 191)
+    private String externalId;
+
+    @Column(name = "external_url", length = 1000)
+    private String externalUrl;
+
+    @Column(name = "external_company_name", length = 180)
+    private String externalCompanyName;
+
+    @Column(name = "external_company_logo", length = 500)
+    private String externalCompanyLogo;
+
+    @Column(name = "published_at")
+    private Instant publishedAt;
 
     @Column(nullable = false, length = 200)
     private String title;
@@ -127,4 +145,17 @@ public class Job {
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+    public String getSource() { return source; }
+    public void setSource(String source) { this.source = source; }
+    public String getExternalId() { return externalId; }
+    public void setExternalId(String externalId) { this.externalId = externalId; }
+    public String getExternalUrl() { return externalUrl; }
+    public void setExternalUrl(String externalUrl) { this.externalUrl = externalUrl; }
+    public String getExternalCompanyName() { return externalCompanyName; }
+    public void setExternalCompanyName(String externalCompanyName) { this.externalCompanyName = externalCompanyName; }
+    public String getExternalCompanyLogo() { return externalCompanyLogo; }
+    public void setExternalCompanyLogo(String externalCompanyLogo) { this.externalCompanyLogo = externalCompanyLogo; }
+    public Instant getPublishedAt() { return publishedAt; }
+    public void setPublishedAt(Instant publishedAt) { this.publishedAt = publishedAt; }
+    public boolean isExternal() { return externalUrl != null && !externalUrl.isBlank(); }
 }

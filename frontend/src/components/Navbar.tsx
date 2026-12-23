@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Building2,
   PlusCircle,
+  Wand2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -55,7 +56,10 @@ export const Navbar: React.FC = () => {
                 <Sparkles className="h-4 w-4" /> ATS Scan
               </NavLink>
               <NavLink to="/resume-builder" className={navClass}>
-                <FileText className="h-4 w-4" /> Resume Builder
+                <FileText className="h-4 w-4" /> Resume
+              </NavLink>
+              <NavLink to="/cover-letter" className={navClass}>
+                <Wand2 className="h-4 w-4" /> AI Studio
               </NavLink>
               <NavLink to="/applications" className={navClass}>
                 <BookmarkCheck className="h-4 w-4" /> Applied
